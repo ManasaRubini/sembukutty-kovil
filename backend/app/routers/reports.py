@@ -39,10 +39,10 @@ async def _scoped_txns(
         Transaction.date <= DateType.fromisoformat(date_to),
     )
     if scope == "mine":
-        if staff_id:
+        if staff_id and staff_id != "admin":
             q = q.where(Transaction.staff_id == staff_id)
         else:
-            q = q.where(Transaction.staff_id == "admin")
+            q = q.where(Transaction.staff_id.is_(None))
     elif scope != "all":
         # scope is a specific staff_id
         q = q.where(Transaction.staff_id == scope)

@@ -32,17 +32,17 @@ class _TaxDonationFormScreenState extends ConsumerState<TaxDonationFormScreen> {
   final _dateCtrl = TextEditingController(text: todayIso());
 
   final List<String> _donationPurposeOptions = const [
-    'பௌர்ணமி பூஜை வகைக்காக ',
-    'வஸ்திரம் வகைக்காக ',
-    'பூ மற்றும் மாலை வகைக்காக ',
+    'பௌர்ணமி பூஜை வகைக்காக',
+    'வஸ்திரம் வகைக்காக',
+    'பூ மற்றும் மாலை வகைக்காக',
     'அபிஷேக பொருள் வகைக்காக',
-    'பங்குனி உத்திர செலவு வகைக்காக ',
-    'அன்னதான வகைக்காக', 
-    'கணபதி ஹோமம் வகைக்காக', 
+    'பங்குனி உத்திர செலவு வகைக்காக',
+    'அன்னதான வகைக்காக',
+    'கணபதி ஹோமம் வகைக்காக',
     'பஞ்சாமிர்தம் வகைக்காக',
     'தாம்பூல பை வகைக்காக',
     'மங்கள இசை வகைக்காக',
-    'பொது வகைக்காக  ',
+    'பொது வகைக்காக',
     'இதர வகைக்காக',
   ];
 
@@ -313,28 +313,28 @@ class _TaxDonationFormScreenState extends ConsumerState<TaxDonationFormScreen> {
                       border: Border.all(color: AppColors.gold300),
                       borderRadius: BorderRadius.circular(9),
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: const [
-                        Text(
-                          'தலைகட்டு வரி (Thalakattu Vari)',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.maroon900,
-                          ),
-                        ),
-                      ],
+                    child: const Text(
+                      'தலைகட்டு வரி (Thalakattu Vari)',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.maroon900,
+                      ),
                     ),
                   ),
                 ] else ...[
                   DropdownButtonFormField<String>(
-                    value: _selectedPurposeOption,
+                    initialValue: _selectedPurposeOption,
+                    isExpanded: true,
                     decoration: const InputDecoration(
                       contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                     ),
                     items: _donationPurposeOptions
-                        .map((opt) => DropdownMenuItem(value: opt, child: Text(opt)))
+                        .map((opt) => DropdownMenuItem(
+                              value: opt,
+                              child: Text(opt, overflow: TextOverflow.ellipsis),
+                            ))
                         .toList(),
                     onChanged: (val) {
                       if (val != null) {
@@ -412,7 +412,7 @@ class _TaxDonationFormScreenState extends ConsumerState<TaxDonationFormScreen> {
     if (widget.type == 'tax') {
       finalPurpose = 'தலைகட்டு வரி (Thalakattu Vari)';
     } else {
-      finalPurpose = _selectedPurposeOption == 'Other'
+      finalPurpose = _selectedPurposeOption == 'இதர வகைக்காக'
           ? _customPurposeCtrl.text.trim()
           : _selectedPurposeOption;
     }

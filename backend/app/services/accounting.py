@@ -138,8 +138,8 @@ async def compute_dashboard(db, staff_id: Optional[str] = None) -> dict:
     all_staff = await get_all_staff(db)
     first_staff_id = all_staff[0].id if all_staff else None
 
-    # Cash in hand for current staff member
-    if staff_id:
+    # Cash in hand for current staff member (or overall cash for Admin)
+    if staff_id and staff_id != "admin":
         my_txns = [t for t in all_txns if t.staff_id == staff_id]
         is_holder = (cash_holder_id == staff_id) if cash_holder_id else (staff_id == first_staff_id)
         my_cash = cash_balance_for_staff_from_txns(
@@ -312,7 +312,7 @@ async def get_current_bank_balance(db) -> float:
     return bank_balance_from_txns(opening_bank, all_txns)
 
 
-async def get_current_staff_cash_balance(db, staff_id: str) -> float:
+async def get_current_staff_cash_balance(db, staff_id: Optional[str]) -> float:
     from sqlalchemy import select
     from app.models.transaction import Transaction
     opening = await get_opening(db)
@@ -324,6 +324,9 @@ async def get_current_staff_cash_balance(db, staff_id: str) -> float:
 
     all_txns_result = await db.execute(select(Transaction))
     all_txns = list(all_txns_result.scalars().all())
+
+    if not staff_id or staff_id == "admin":
+        return overall_cash_balance_from_txns(opening_cash, all_txns)
 
     my_txns = [t for t in all_txns if t.staff_id == staff_id]
     is_holder = (cash_holder_id == staff_id) if cash_holder_id else (staff_id == first_staff_id)

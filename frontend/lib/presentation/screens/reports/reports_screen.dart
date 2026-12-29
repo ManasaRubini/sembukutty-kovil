@@ -17,9 +17,19 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   String _reportTab = 'collections'; // 'collections' | 'expenses' | 'balance'
   String _dateFrom = firstOfMonth();
   String _dateTo = todayIso();
+  late final TextEditingController _dateFromCtrl = TextEditingController(text: _dateFrom);
+  late final TextEditingController _dateToCtrl = TextEditingController(text: _dateTo);
 
   bool _isLoading = false;
+  String? _error;
   Map<String, dynamic>? _reportData;
+
+  @override
+  void dispose() {
+    _dateFromCtrl.dispose();
+    _dateToCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -36,7 +46,10 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   Future<void> _runReport() async {
     final role = ref.read(userRoleProvider);
     final currentStaffId = role == 'admin' ? null : ref.read(currentStaffIdProvider);
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
 
     try {
       Map<String, dynamic> data;
@@ -62,12 +75,17 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
               dateTo: _dateTo,
             );
       }
+      if (!mounted) return;
       setState(() {
         _reportData = data;
         _isLoading = false;
       });
     } catch (e) {
-      setState(() => _isLoading = false);
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _error = e.toString();
+      });
     }
   }
 
@@ -94,24 +112,36 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 children: [
                   Expanded(
                     child: TextField(
-                      controller: TextEditingController(text: _dateFrom),
+                      controller: _dateFromCtrl,
                       decoration: const InputDecoration(labelText: 'From date', suffixIcon: Icon(Icons.calendar_today, size: 16)),
                       readOnly: true,
                       onTap: () async {
-                        final p = await showDatePicker(context: context, initialDate: DateTime.now(), firstDate: DateTime(2020), lastDate: DateTime(2030));
-                        if (p != null) setState(() => _dateFrom = p.toIso8601String().substring(0, 10));
+                        final p = await showDatePicker(context: context, initialDate: DateTime.tryParse(_dateFrom) ?? DateTime.now(), firstDate: DateTime(2020), lastDate: DateTime(2030));
+                        if (p != null) {
+                          final formatted = p.toIso8601String().substring(0, 10);
+                          setState(() {
+                            _dateFrom = formatted;
+                            _dateFromCtrl.text = formatted;
+                          });
+                        }
                       },
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: TextField(
-                      controller: TextEditingController(text: _dateTo),
+                      controller: _dateToCtrl,
                       decoration: const InputDecoration(labelText: 'To date', suffixIcon: Icon(Icons.calendar_today, size: 16)),
                       readOnly: true,
                       onTap: () async {
-                        final p = await showDatePicker(context: context, initialDate: DateTime.now(), firstDate: DateTime(2020), lastDate: DateTime(2030));
-                        if (p != null) setState(() => _dateTo = p.toIso8601String().substring(0, 10));
+                        final p = await showDatePicker(context: context, initialDate: DateTime.tryParse(_dateTo) ?? DateTime.now(), firstDate: DateTime(2020), lastDate: DateTime(2030));
+                        if (p != null) {
+                          final formatted = p.toIso8601String().substring(0, 10);
+                          setState(() {
+                            _dateTo = formatted;
+                            _dateToCtrl.text = formatted;
+                          });
+                        }
                       },
                     ),
                   ),
@@ -198,6 +228,29 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           // Report body
           if (_isLoading)
             const Center(child: Padding(padding: EdgeInsets.all(32), child: CircularProgressIndicator()))
+          else if (_error != null)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  children: [
+                    const Icon(Icons.cloud_off, color: AppColors.expense, size: 32),
+                    const SizedBox(height: 8),
+                    Text(
+                      _error!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: AppColors.expense, fontSize: 13.5),
+                    ),
+                    const SizedBox(height: 12),
+                    ElevatedButton.icon(
+                      onPressed: _runReport,
+                      icon: const Icon(Icons.refresh, size: 18),
+                      label: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            )
           else if (_reportData == null)
             const Center(child: Text('Click Generate to view report'))
           else
@@ -386,12 +439,17 @@ class _Line extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: isSub ? 12.5 : 14,
-              color: isSub ? AppColors.inkSoft : AppColors.ink,
-              fontWeight: isTotal ? FontWeight.bold : FontWeight.normal,
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: isSub ? 12.5 : 14,
+                  color: isSub ? AppColors.inkSoft : AppColors.ink,
+                  fontWeight: isTotal ? FontWeight.bold : FontWeight.normal,
+                ),
+              ),
             ),
           ),
           Text(

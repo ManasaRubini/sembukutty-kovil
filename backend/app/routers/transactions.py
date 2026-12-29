@@ -77,36 +77,40 @@ async def check_utr(utr_number: str, db: AsyncSession = Depends(get_db)):
 async def create_transaction(body: TransactionCreate, db: AsyncSession = Depends(get_db)):
     _validate_transaction(body)
 
-    # Verify staff exists
-    staff_result = await db.execute(select(Staff).where(Staff.id == body.staff_id))
-    staff = staff_result.scalar_one_or_none()
-    if not staff:
-        raise HTTPException(status_code=404, detail="Staff not found")
+    # Verify staff exists (allow Admin entries with 'admin' or empty/null staff_id)
+    raw_staff_id = (body.staff_id or "").strip()
+    txn_staff_id = None if (not raw_staff_id or raw_staff_id == "admin") else raw_staff_id
+    if txn_staff_id is not None:
+        staff_result = await db.execute(select(Staff).where(Staff.id == txn_staff_id))
+        staff = staff_result.scalars().first()
+        if not staff:
+            raise HTTPException(status_code=404, detail="Staff not found")
 
     txn_date = DateType.fromisoformat(body.date)
     utr_clean = (body.utr_number or "").strip()
 
     # 1. Check UTR uniqueness & requirement for Bank payments
     if body.mode == "bank":
-        if not utr_clean:
+        if body.type in ("tax", "donation") and not utr_clean:
             raise HTTPException(
                 status_code=422,
                 detail="UTR / Bank Reference Number is required for Bank Transfer payments."
             )
-        
-        utr_check = await db.execute(
-            select(Transaction, Staff.name)
-            .outerjoin(Staff, Transaction.staff_id == Staff.id)
-            .where(Transaction.utr_number == utr_clean)
-        )
-        row = utr_check.first()
-        if row:
-            existing_txn, billed_by = row
-            staff_name = billed_by or "another billing member"
-            raise HTTPException(
-                status_code=400,
-                detail=f"Already Billed! UTR No. '{utr_clean}' was already billed by {staff_name} on {existing_txn.date} (Receipt #{existing_txn.serial_number or '—'})."
+
+        if utr_clean:
+            utr_check = await db.execute(
+                select(Transaction, Staff.name)
+                .outerjoin(Staff, Transaction.staff_id == Staff.id)
+                .where(Transaction.utr_number == utr_clean)
             )
+            row = utr_check.first()
+            if row:
+                existing_txn, billed_by = row
+                staff_name = billed_by or "Admin"
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Already Billed! UTR No. '{utr_clean}' was already billed by {staff_name} on {existing_txn.date} (Receipt #{existing_txn.serial_number or '—'})."
+                )
 
     # 2. General duplicate entry check (same date, amount, type, member_name, purpose)
     dup_q = select(Transaction).where(
@@ -126,7 +130,7 @@ async def create_transaction(body: TransactionCreate, db: AsyncSession = Depends
     # 3. Balance verification (Cash in hand for cash expenses/deposits, Bank balance for bank expenses/withdrawals)
     if body.type == "expense":
         if body.mode == "cash":
-            current_cash = await get_current_staff_cash_balance(db, body.staff_id)
+            current_cash = await get_current_staff_cash_balance(db, txn_staff_id)
             if body.amount > current_cash:
                 raise HTTPException(
                     status_code=400,
@@ -143,7 +147,7 @@ async def create_transaction(body: TransactionCreate, db: AsyncSession = Depends
     elif body.type == "transfer":
         if body.direction == "deposit":
             # Cash deposit to bank -> reduces member's cash in hand
-            current_cash = await get_current_staff_cash_balance(db, body.staff_id)
+            current_cash = await get_current_staff_cash_balance(db, txn_staff_id)
             if body.amount > current_cash:
                 raise HTTPException(
                     status_code=400,
@@ -204,7 +208,7 @@ async def create_transaction(body: TransactionCreate, db: AsyncSession = Depends
 
     txn = Transaction(
         id=str(uuid.uuid4()),
-        staff_id=body.staff_id,
+        staff_id=txn_staff_id,
         type=body.type,
         date=txn_date,
         amount=body.amount,

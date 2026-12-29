@@ -9,8 +9,9 @@ class ApiClient {
   ApiClient._() {
     _dio = Dio(BaseOptions(
       baseUrl: ApiConfig.baseUrl,
-      connectTimeout: const Duration(seconds: 10),
-      receiveTimeout: const Duration(seconds: 30),
+      connectTimeout: const Duration(seconds: 60),
+      sendTimeout: const Duration(seconds: 60),
+      receiveTimeout: const Duration(seconds: 60),
       headers: {'Content-Type': 'application/json'},
     ));
 
@@ -61,9 +62,10 @@ class ApiException implements Exception {
 
   factory ApiException.fromDioError(DioException e) {
     if (e.type == DioExceptionType.connectionTimeout ||
+        e.type == DioExceptionType.sendTimeout ||
         e.type == DioExceptionType.receiveTimeout ||
         e.type == DioExceptionType.connectionError) {
-      return ApiException('Unable to connect to server. Please check your network or server settings.');
+      return ApiException('Unable to connect to server. If the server was sleeping, please wait a moment and try again.');
     }
     final data = e.response?.data;
     String detail = 'An error occurred. Please try again.';

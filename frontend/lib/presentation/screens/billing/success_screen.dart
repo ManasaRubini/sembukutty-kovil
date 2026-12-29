@@ -20,7 +20,7 @@ class SuccessScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final staffListAsync = ref.watch(staffListProvider);
-    String staffName = 'Staff';
+    String staffName = staffId == 'admin' ? 'Admin' : 'Staff';
     staffListAsync.whenData((list) {
       final found = list.where((s) => s.id == staffId);
       if (found.isNotEmpty) staffName = found.first.name;

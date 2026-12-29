@@ -164,7 +164,7 @@ class OpeningBalanceOut(BaseModel):
 # ─── Transaction ─────────────────────────────────────────────────────────────
 
 class TransactionCreate(BaseModel):
-    staff_id: str
+    staff_id: Optional[str] = None
     type: str          # tax | donation | expense | transfer
     date: str          # YYYY-MM-DD
     amount: float

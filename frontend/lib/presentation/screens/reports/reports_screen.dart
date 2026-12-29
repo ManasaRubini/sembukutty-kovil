@@ -91,6 +91,11 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Auto-refresh report whenever any transaction/balance changes elsewhere in the app
+    ref.listen<int>(reportsRefreshTriggerProvider, (_, __) {
+      _runReport();
+    });
+
     final currentStaffId = ref.watch(currentStaffIdProvider);
     final staffListAsync = ref.watch(staffListProvider);
 
@@ -353,6 +358,10 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       final cashWithdrawn = _asDouble(_reportData!['cash_withdrawn']);
       final totalCash = _asDouble(_reportData!['total_cash']);
       final openingBank = _asDouble(_reportData!['opening_bank']);
+      final bankCollections = _asDouble(_reportData!['bank_collections']);
+      final bankExpenses = _asDouble(_reportData!['bank_expenses']);
+      final bankDeposited = _asDouble(_reportData!['bank_deposited']);
+      final bankWithdrawn = _asDouble(_reportData!['bank_withdrawn']);
       final bankBalance = _asDouble(_reportData!['bank_balance']);
       final grandTotal = _asDouble(_reportData!['grand_total']);
 
@@ -364,8 +373,13 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const SectionTitle('Bank'),
+                  const SectionTitle('Bank (Temple-wide)'),
                   _Line('Opening bank balance (${formatDate(_dateFrom)})', formatINR(openingBank)),
+                  _Line('+ Tax & Donations (Bank)', formatINR(bankCollections), isSub: true),
+                  _Line('+ Cash Deposited to Bank', formatINR(bankDeposited), isSub: true),
+                  _Line('- Expenses (Bank)', formatINR(bankExpenses), isSub: true),
+                  _Line('- Cash Withdrawn from Bank', formatINR(bankWithdrawn), isSub: true),
+                  const Divider(height: 16),
                   _Line('Closing Bank Balance (${formatDate(_dateTo)})', formatINR(bankBalance), isTotal: true),
                   const Divider(height: 24),
                   const SectionTitle('Cash Flow & Balance'),

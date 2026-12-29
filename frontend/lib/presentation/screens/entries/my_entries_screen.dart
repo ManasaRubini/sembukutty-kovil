@@ -123,7 +123,9 @@ class _MyEntriesScreenState extends ConsumerState<MyEntriesScreen> {
                         final txn = filtered[index];
                         final isExpense = txn.type == 'expense';
                         final isIncome = txn.type == 'tax' || txn.type == 'donation';
-                        final billedBy = staffMap[txn.staffId] ?? 'Staff';
+                        final billedBy = (txn.staffId == null || txn.staffId!.isEmpty || txn.staffId == 'admin')
+                            ? 'Admin'
+                            : (staffMap[txn.staffId] ?? 'Staff');
 
                         return ListTile(
                           contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),

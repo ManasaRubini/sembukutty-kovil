@@ -45,7 +45,7 @@ def cash_balance_for_staff_from_txns(
                 bal -= float(t.amount)
             elif t.direction == "withdraw":
                 bal += float(t.amount)
-    return max(0.0, bal)
+    return round(bal, 2)
 
 
 def overall_cash_balance_from_txns(opening_cash: float, txns: list) -> float:
@@ -67,7 +67,7 @@ def overall_cash_balance_from_txns(opening_cash: float, txns: list) -> float:
                 bal -= float(t.amount)
             elif t.direction == "withdraw":
                 bal += float(t.amount)
-    return max(0.0, bal)
+    return round(bal, 2)
 
 
 def totals_for_staff(txns: list) -> dict:
@@ -137,11 +137,13 @@ async def compute_dashboard(db, staff_id: Optional[str] = None) -> dict:
 
     all_staff = await get_all_staff(db)
     first_staff_id = all_staff[0].id if all_staff else None
+    active_ids = {s.id for s in all_staff}
+    effective_holder_id = cash_holder_id if (cash_holder_id in active_ids) else first_staff_id
 
     # Cash in hand for current staff member (or overall cash for Admin)
     if staff_id and staff_id != "admin":
         my_txns = [t for t in all_txns if t.staff_id == staff_id]
-        is_holder = (cash_holder_id == staff_id) if cash_holder_id else (staff_id == first_staff_id)
+        is_holder = (staff_id == effective_holder_id)
         my_cash = cash_balance_for_staff_from_txns(
             opening_cash,
             is_holder,
@@ -211,6 +213,8 @@ async def compute_balance_report(
     cash_holder_id = opening.cash_holder_staff_id if opening else None
 
     first_staff_id = all_staff[0].id if all_staff else None
+    active_ids = {s.id for s in all_staff}
+    effective_holder_id = cash_holder_id if (cash_holder_id in active_ids) else first_staff_id
 
     # Target end date (defaults to today)
     end_date = date_to or as_of or DateType.today().isoformat()
@@ -231,28 +235,47 @@ async def compute_balance_report(
         prior_txns = []
         period_txns = all_txns
 
-    # Calculate Opening & Closing Bank Balance
+    # Calculate Opening & Closing Bank Balance (always temple-wide across all members)
     opening_bank = bank_balance_from_txns(initial_opening_bank, prior_txns)
     bank_bal = bank_balance_from_txns(initial_opening_bank, all_txns)
+
+    bank_collections = sum(
+        float(t.amount) for t in period_txns if t.type in ("tax", "donation") and t.mode == "bank"
+    )
+    bank_expenses = sum(
+        float(t.amount) for t in period_txns if t.type == "expense" and t.mode == "bank"
+    )
+    bank_deposited = sum(
+        float(t.amount) for t in period_txns if t.type == "transfer" and t.direction == "deposit"
+    )
+    bank_withdrawn = sum(
+        float(t.amount) for t in period_txns if t.type == "transfer" and t.direction == "withdraw"
+    )
 
     if scope == "all":
         staff_list = all_staff
         period_scoped_txns = period_txns
         effective_opening_cash = overall_cash_balance_from_txns(initial_opening_cash, prior_txns)
         total_cash = overall_cash_balance_from_txns(initial_opening_cash, all_txns)
-    else:
-        target_id = (
-            staff_id
-            if (scope == "mine" and staff_id)
-            else (first_staff_id if scope in ("mine", "admin") else scope)
-        )
-        staff_list = [s for s in all_staff if s.id == target_id]
-        if not staff_list and all_staff:
-            staff_list = [all_staff[0]]
-            target_id = all_staff[0].id
+    elif scope == "admin" or (scope == "mine" and (not staff_id or staff_id == "admin")):
+        # Admin entries are stored with staff_id=None
+        staff_list = []
+        prior_scoped_txns = [t for t in prior_txns if t.staff_id is None]
+        period_scoped_txns = [t for t in period_txns if t.staff_id is None]
+        all_scoped_txns = [t for t in all_txns if t.staff_id is None]
 
-        is_holder = (cash_holder_id == target_id) if cash_holder_id else (target_id == first_staff_id)
-        
+        is_holder = (effective_holder_id is None)
+        effective_opening_cash = cash_balance_for_staff_from_txns(
+            initial_opening_cash, is_holder, prior_scoped_txns
+        )
+        total_cash = cash_balance_for_staff_from_txns(
+            initial_opening_cash, is_holder, all_scoped_txns
+        )
+    else:
+        target_id = staff_id if (scope == "mine" and staff_id) else scope
+        staff_list = [s for s in all_staff if s.id == target_id]
+        is_holder = (target_id == effective_holder_id)
+
         prior_scoped_txns = [t for t in prior_txns if t.staff_id == target_id]
         period_scoped_txns = [t for t in period_txns if t.staff_id == target_id]
         all_scoped_txns = [t for t in all_txns if t.staff_id == target_id]
@@ -282,22 +305,41 @@ async def compute_balance_report(
     display_staff_list = all_staff if scope == "all" else staff_list
     for s in display_staff_list:
         s_all_txns = [t for t in all_txns if t.staff_id == s.id]
-        is_holder_s = (cash_holder_id == s.id) if cash_holder_id else (s.id == first_staff_id)
+        is_holder_s = (s.id == effective_holder_id)
         cash = cash_balance_for_staff_from_txns(
             initial_opening_cash, is_holder_s, s_all_txns
         )
         per_staff.append({"staff_id": s.id, "staff_name": s.name, "cash_balance": cash})
 
+    # Include Admin (staff_id is None) and any unassigned/inactive staff cash in combined breakdown
+    # so sum(per_staff) ALWAYS matches total_cash.
+    if scope == "all":
+        admin_txns = [t for t in all_txns if t.staff_id is None]
+        if admin_txns or effective_holder_id is None:
+            admin_cash = cash_balance_for_staff_from_txns(
+                initial_opening_cash, effective_holder_id is None, admin_txns
+            )
+            per_staff.append({"staff_id": "admin", "staff_name": "Admin", "cash_balance": admin_cash})
+        orphan_txns = [t for t in all_txns if t.staff_id is not None and t.staff_id not in active_ids]
+        if orphan_txns:
+            orphan_cash = cash_balance_for_staff_from_txns(0.0, False, orphan_txns)
+            if orphan_cash != 0:
+                per_staff.append({"staff_id": "other", "staff_name": "Inactive / Removed Staff", "cash_balance": orphan_cash})
+
     return {
-        "opening_bank": opening_bank,
-        "opening_cash": effective_opening_cash,
-        "bank_balance": bank_bal,
-        "total_cash": total_cash,
-        "grand_total": bank_bal + total_cash,
-        "cash_collections": cash_collections,
-        "cash_expenses": cash_expenses,
-        "cash_deposited": cash_deposited,
-        "cash_withdrawn": cash_withdrawn,
+        "opening_bank": round(opening_bank, 2),
+        "opening_cash": round(effective_opening_cash, 2),
+        "bank_balance": round(bank_bal, 2),
+        "total_cash": round(total_cash, 2),
+        "grand_total": round(bank_bal + total_cash, 2),
+        "bank_collections": round(bank_collections, 2),
+        "bank_expenses": round(bank_expenses, 2),
+        "bank_deposited": round(bank_deposited, 2),
+        "bank_withdrawn": round(bank_withdrawn, 2),
+        "cash_collections": round(cash_collections, 2),
+        "cash_expenses": round(cash_expenses, 2),
+        "cash_deposited": round(cash_deposited, 2),
+        "cash_withdrawn": round(cash_withdrawn, 2),
         "per_staff": per_staff,
     }
 
@@ -321,6 +363,8 @@ async def get_current_staff_cash_balance(db, staff_id: Optional[str]) -> float:
 
     all_staff = await get_all_staff(db)
     first_staff_id = all_staff[0].id if all_staff else None
+    active_ids = {s.id for s in all_staff}
+    effective_holder_id = cash_holder_id if (cash_holder_id in active_ids) else first_staff_id
 
     all_txns_result = await db.execute(select(Transaction))
     all_txns = list(all_txns_result.scalars().all())
@@ -329,6 +373,6 @@ async def get_current_staff_cash_balance(db, staff_id: Optional[str]) -> float:
         return overall_cash_balance_from_txns(opening_cash, all_txns)
 
     my_txns = [t for t in all_txns if t.staff_id == staff_id]
-    is_holder = (cash_holder_id == staff_id) if cash_holder_id else (staff_id == first_staff_id)
+    is_holder = (staff_id == effective_holder_id)
     return cash_balance_for_staff_from_txns(opening_cash, is_holder, my_txns)
 

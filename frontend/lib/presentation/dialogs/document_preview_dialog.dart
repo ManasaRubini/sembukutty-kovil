@@ -8,7 +8,7 @@ import '../../providers/providers.dart';
 import '../pdf/pdf_generator.dart';
 import 'edit_transaction_dialog.dart';
 
-class DocumentPreviewDialog extends ConsumerWidget {
+class DocumentPreviewDialog extends ConsumerStatefulWidget {
   final TransactionModel txn;
   final String staffName;
 
@@ -19,7 +19,16 @@ class DocumentPreviewDialog extends ConsumerWidget {
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DocumentPreviewDialog> createState() => _DocumentPreviewDialogState();
+}
+
+class _DocumentPreviewDialogState extends ConsumerState<DocumentPreviewDialog> {
+  final GlobalKey _receiptKey = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) {
+    final txn = widget.txn;
+    final staffName = widget.staffName;
     final isAdmin = ref.watch(userRoleProvider) == 'admin';
     final isVoucher = txn.type == 'expense';
     final isTransfer = txn.type == 'transfer';
@@ -39,17 +48,20 @@ class DocumentPreviewDialog extends ConsumerWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Preview Card
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppColors.line),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+              // Preview Card wrapped in RepaintBoundary for crisp Tamil PDF capture on Web/Windows
+              RepaintBoundary(
+                key: _receiptKey,
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppColors.maroon900, width: 1.5),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                     Center(
                       child: Column(
                         children: [
@@ -93,6 +105,7 @@ class DocumentPreviewDialog extends ConsumerWidget {
                     const SizedBox(height: 12),
                     const Text('Signature: ______________________', style: TextStyle(fontSize: 12, color: AppColors.inkSoft)),
                   ],
+                ),
                 ),
               ),
               const SizedBox(height: 16),
@@ -150,7 +163,11 @@ class DocumentPreviewDialog extends ConsumerWidget {
                   Expanded(
                     child: ElevatedButton(
                       onPressed: () {
-                        PdfGenerator.printOrShare(txn, staffName);
+                        PdfGenerator.printOrShare(
+                          txn,
+                          staffName,
+                          boundaryKey: _receiptKey,
+                        );
                       },
                       child: const Text('🖨️ Print PDF'),
                     ),

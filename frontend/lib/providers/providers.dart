@@ -97,6 +97,8 @@ final documentsProvider = FutureProvider.family<List<TransactionModel>, Document
 });
 
 // ─── Global Accounting Invalidation Helper ────────────────────────────────────
+final reportsRefreshTriggerProvider = StateProvider<int>((ref) => 0);
+
 void invalidateAllAccountingData(WidgetRef ref, [String? staffId]) {
   ref.invalidate(dashboardProvider);
   ref.invalidate(myTransactionsProvider);
@@ -110,4 +112,5 @@ void invalidateAllAccountingData(WidgetRef ref, [String? staffId]) {
   ref.invalidate(documentsFilterProvider);
   ref.invalidate(openingBalanceProvider);
   ref.invalidate(staffListProvider);
+  ref.read(reportsRefreshTriggerProvider.notifier).state++;
 }

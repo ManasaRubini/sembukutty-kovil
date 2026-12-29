@@ -289,6 +289,10 @@ class BalanceReport(BaseModel):
     bank_balance: float
     total_cash: float
     grand_total: float
+    bank_collections: float = 0.0
+    bank_expenses: float = 0.0
+    bank_deposited: float = 0.0
+    bank_withdrawn: float = 0.0
     cash_collections: float = 0.0
     cash_expenses: float = 0.0
     cash_deposited: float = 0.0
